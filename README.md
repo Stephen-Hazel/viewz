@@ -8,3 +8,6 @@ Android slideshow of the jpgs and mp4s in `Movies/viewz`.
 - **shuf** shuffles the order.
 
 On first run, pick the `Movies/viewz` folder in the picker.
+
+Download `viewz.apk` from the [latest release](../../releases/tag/latest)
+and open it on your phone.
