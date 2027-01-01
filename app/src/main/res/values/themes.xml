@@ -1,0 +1,7 @@
+<resources>
+   <style name="Theme.Viewz"
+          parent="Theme.Material3.Dark.NoActionBar">
+      <item name="colorPrimary">#FFF5A03A</item>
+      <item name="android:colorBackground">#FF000000</item>
+   </style>
+</resources>

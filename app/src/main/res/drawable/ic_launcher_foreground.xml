@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- made by docs/store/launcher.py - edit that, not this -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FFD9541E"
+        android:pathData="M30.24,36.18H77.76A3.24,3.24 0 0 1 81,39.42V68.58A3.24,3.24 0 0 1 77.76,71.82H30.24A3.24,3.24 0 0 1 27,68.58V39.42A3.24,3.24 0 0 1 30.24,36.18Z" />
+    <path android:fillColor="#FFF5A03A"
+        android:pathData="M44.01,39.74H63.99A0.81,0.81 0 0 1 64.8,40.55V43.92A0.81,0.81 0 0 1 63.99,44.73H44.01A0.81,0.81 0 0 1 43.2,43.92V40.55A0.81,0.81 0 0 1 44.01,39.74Z" />
+    <path android:fillColor="#FFE8ECF0"
+        android:pathData="M46.44,50.17H61.56V59.26H46.44Z" />
+    <path android:fillColor="#FF3A3D42"
+        android:pathData="M34.61,54.71A6.97,6.06 0 1 1 48.55,54.71A6.97,6.06 0 1 1 34.61,54.71Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M38.85,54.71A2.73,2.73 0 1 1 44.31,54.71A2.73,2.73 0 1 1 38.85,54.71Z" />
+    <path android:fillColor="#FF3A3D42"
+        android:pathData="M59.45,54.71A6.97,6.06 0 1 1 73.39,54.71A6.97,6.06 0 1 1 59.45,54.71Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M63.69,54.71A2.73,2.73 0 1 1 69.15,54.71A2.73,2.73 0 1 1 63.69,54.71Z" />
+    <path android:fillColor="#FFB03A10"
+        android:pathData="M33.48,71.82L37.8,64.69L70.2,64.69L74.52,71.82Z" />
+</vector>
