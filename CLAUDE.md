@@ -10,12 +10,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This App Is
 
-viewz (app id `app.shaz.viewz`) is a personal Android slideshow.  It shows
-every `.jpg`/`.jpeg`/`.mp4` in `Movies/viewz` (and its non-hidden subdirs)
-full screen.  A jpg stays up `sec` seconds; an mp4 plays to its end with
-sound and no controls.  Tap the right half for next, the left half for
-previous (wraps both ways).  The top bar is just a `shuf` checkbox and the
-`sec` box.  It's built the same way as tunez (`../tunez`).
+viewz (app id `app.shaz.viewz`) is a personal Android slideshow of every
+`.jpg`/`.jpeg`/`.mp4` in `Movies/viewz` (and its non-hidden subdirs).  It
+opens on the list, with a `shuf` checkbox and the `sec` box on top.  Tap a
+row to play full screen from there.  A jpg stays up `sec` seconds; an mp4
+plays to its end with sound and no controls.  Full screen taps: middle
+third (or back) = back to the list, right third = next jpg / video +1 sec
+(past the end = next file), left third = prev jpg / video -1 sec (before
+the start = prev file).  Wraps both ways.  It's built the same way as
+tunez (`../tunez`).
 
 ## Build Commands
 
@@ -34,7 +37,7 @@ handles the jpg EXIF rotation).
 | file | role |
 |---|---|
 | `MainActivity.kt` | everything: top bar, list/order, `show ()` of `list [pos]`, the jpg timer, `MediaPlayer` on a `TextureView`, taps |
-| `Store.kt` | the picked folder via the Storage Access Framework (cut down from tunez's `SongStore.kt`), read access only |
+| `Store.kt` | the picked folder via the Storage Access Framework (cut down from tunez's `SongStore.kt`), plus `readText`/`writeText` for `done.txt` |
 
 - **Folder access:** no storage permissions.  First run makes
   `Movies/viewz` (android 11+) and opens the folder picker there; the
@@ -42,6 +45,12 @@ handles the jpg EXIF rotation).
 - **State:** prefs `"prf"` - `shuf`, `sec` (default 5; empty or 0 = 5),
   `tree`.  The order is sorted by path, or shuffled once when shuf is on.
   Toggling shuf rebuilds the order and starts over at its first item.
+- **done.txt** (in `Movies/viewz`, one path per line): a file goes in
+  only when it *finishes* (jpg sat its full sec, video hit its end -
+  `finished ()`); tap skips don't count.  Done files stay in the list
+  (dimmed) till the app exits; `load ()` leaves them out on the next
+  start.  When the whole list is done, done.txt is emptied n a new round
+  starts (also at startup if everything's done).
 - **Showing:** jpgs are decoded off the main thread at no bigger than the
   screen, and `fitCenter` grows the small ones to fill it.  Videos get
   their `TextureView` sized to fit (`fitVid`).  `gen` bumps on every

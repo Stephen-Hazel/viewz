@@ -1,10 +1,14 @@
 // MainActivity.kt - viewz: slideshow of the jpgs n mp4s in Movies/viewz.
-// a jpg stays up sec seconds, an mp4 plays to its end.  tap the right half
-// for next, left half for previous.  top bar is just shuf n sec
+// opens on the list (shuf n sec up top).  tap a row to play full screen
+// from there.  a jpg stays up sec seconds, an mp4 plays to its end.
+// full screen taps: middle third = back to the list, right third = next
+// jpg / video +1 sec, left third = prev jpg / video -1 sec.
+// files that finish go in done.txt n get left out on the next start
 
 package app.shaz.viewz
 
 import android.annotation.SuppressLint
+import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
@@ -19,19 +23,26 @@ import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.ArrayAdapter
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
-const val DEF_SEC = 5
+const val DEF_SEC  = 5
+const val JUMP_MS  = 1000
+const val DONE     = "done.txt"
 
 fun isPic (rel: String): Boolean
 {  val r = rel.lowercase ()
@@ -41,29 +52,35 @@ fun isPic (rel: String): Boolean
 fun isVid (rel: String): Boolean  { return rel.lowercase ().endsWith (".mp4") }
 
 class MainActivity : AppCompatActivity ()
-{  private lateinit var cbShuf: CheckBox
+{  private lateinit var loList: LinearLayout
+   private lateinit var cbShuf: CheckBox
    private lateinit var edSec:  EditText
+   private lateinit var lst:    ListView
+   private lateinit var msg:    TextView
    private lateinit var viewer: FrameLayout
    private lateinit var img:    ImageView
    private lateinit var vid:    TextureView
-   private lateinit var msg:    TextView
 
    private val prf     by lazy { getSharedPreferences ("prf", MODE_PRIVATE) }
    private val handler = Handler (Looper.getMainLooper ())
-   private val nextRun = Runnable { step (1) }
+   private val picDone = Runnable { finished () }
 
    private var store:   Store? = null
-   private var all   = listOf<String> ()      // every file, sorted
+   private var all   = listOf<String> ()      // this run's files, sorted
    private var list  = listOf<String> ()      // play order
+   private val doneNow = HashSet<String> ()   // finished this run (dimmed)
    private var pos   = 0
    private var gen   = 0                      // bumps each show - stale
                                               // callbacks check it
+   private var playing  = false               // full screen (vs the list)
    private var player:  MediaPlayer? = null
+   private var prepared = false
    private var surface: Surface? = null
    private var vidW  = 0
    private var vidH  = 0
    private var paused   = true
    private var picReady = false               // jpg up, timer wanted
+   private lateinit var adapter: ArrayAdapter<String>
 
    private val pick = registerForActivityResult (
       ActivityResultContracts.OpenDocumentTree ()) { u: Uri? ->
@@ -75,26 +92,30 @@ class MainActivity : AppCompatActivity ()
       }
    }
 
+   private val back = object : OnBackPressedCallback (false) {
+      override fun handleOnBackPressed ()  { stopPlay () }
+   }
+
 
    override fun onCreate (savedInstanceState: Bundle?)
    {  super.onCreate (savedInstanceState)
       setContentView (R.layout.activity_main)
       window.addFlags (WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+      loList = findViewById (R.id.lo_list)
       cbShuf = findViewById (R.id.cbShuf)
       edSec  = findViewById (R.id.edSec)
+      lst    = findViewById (R.id.lst)
+      msg    = findViewById (R.id.msg)
       viewer = findViewById (R.id.viewer)
       img    = findViewById (R.id.img)
       vid    = findViewById (R.id.vid)
-      msg    = findViewById (R.id.msg)
-      hideBars ()
+      onBackPressedDispatcher.addCallback (this, back)
 
       cbShuf.isChecked = prf.getBoolean ("shuf", false)
-      val s = prf.getInt ("sec", DEF_SEC)
-      edSec.setText (s.toString ())
+      edSec.setText (prf.getInt ("sec", DEF_SEC).toString ())
       cbShuf.setOnCheckedChangeListener { _, on ->
          prf.edit ().putBoolean ("shuf", on).apply ()
          reOrder ()
-         show ()
       }
       edSec.addTextChangedListener (object : TextWatcher {
          override fun beforeTextChanged (s: CharSequence?, a: Int, b: Int,
@@ -104,6 +125,20 @@ class MainActivity : AppCompatActivity ()
          override fun afterTextChanged (e: Editable?)
          {  prf.edit ().putInt ("sec", sec ()).apply ()  }
       })
+
+      adapter = object : ArrayAdapter<String> (
+                   this, android.R.layout.simple_list_item_1) {
+         override fun getView (i: Int, cv: View?, p: ViewGroup): View
+         {  val v = super.getView (i, cv, p)
+            val rel = getItem (i) ?: ""
+            v.alpha = if (rel in doneNow)  0.4f  else  1f
+            v.setBackgroundColor (if (i == pos)  0x40F5A03A
+                                  else           Color.TRANSPARENT)
+            return v
+         }
+      }
+      lst.adapter = adapter
+      lst.setOnItemClickListener { _, _, i, _ ->  pos = i;  startPlay () }
 
       vid.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
          override fun onSurfaceTextureAvailable (st: SurfaceTexture,
@@ -137,28 +172,33 @@ class MainActivity : AppCompatActivity ()
 
    @SuppressLint ("ClickableViewAccessibility")
    private val tapper = View.OnTouchListener { v, ev ->
-      if (ev.action == MotionEvent.ACTION_UP)
-         step (if (ev.x > v.width / 2f)  1  else  -1)
+      if (ev.action == MotionEvent.ACTION_UP) {
+         val third = v.width / 3f
+         if      (ev.x < third)      jump (-1)
+         else if (ev.x > 2 * third)  jump (1)
+         else                        stopPlay ()
+      }
       true
    }
 
    override fun onWindowFocusChanged (hasFocus: Boolean)
    {  super.onWindowFocusChanged (hasFocus)
-      if (hasFocus)  hideBars ()
+      if (hasFocus && playing)  bars (false)
    }
 
    override fun onResume ()
    {  super.onResume ()
       paused = false
-      player?.start ()
+      if (! playing)  return
+      if (prepared)  player?.start ()
       if (picReady)  startTimer ()
    }
 
    override fun onPause ()
    {  super.onPause ()
       paused = true
-      handler.removeCallbacks (nextRun)
-      player?.let { if (it.isPlaying)  it.pause () }
+      handler.removeCallbacks (picDone)
+      player?.let { if (prepared && it.isPlaying)  it.pause () }
    }
 
    override fun onDestroy ()
@@ -167,13 +207,14 @@ class MainActivity : AppCompatActivity ()
    }
 
 
-   private fun hideBars ()
-   // fullscreen - swipe from an edge to get the system bars back a bit
-   {  WindowCompat.setDecorFitsSystemWindows (window, false)
+   private fun bars (show: Boolean)
+   // full screen hides the system bars - swipe from an edge for them
+   {  WindowCompat.setDecorFitsSystemWindows (window, show)
       val c = WindowInsetsControllerCompat (window, window.decorView)
       c.systemBarsBehavior =
          WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-      c.hide (WindowInsetsCompat.Type.systemBars ())
+      if (show)  c.show (WindowInsetsCompat.Type.systemBars ())
+      else       c.hide (WindowInsetsCompat.Type.systemBars ())
    }
 
    private fun sec (): Int
@@ -188,15 +229,27 @@ class MainActivity : AppCompatActivity ()
    }
 
    private fun load ()
-   // scan off the main thread, then start at the top
+   // scan n read done.txt off the main thread.  done files sit out this
+   // run - unless they're all done, then it's a fresh round
    {  val st = store ?: return
       showMsg ("loading…")
       Thread {
-         val got = st.scan ().filter { isPic (it) || isVid (it) }.sorted ()
+         val got  = st.scan ().filter { isPic (it) || isVid (it) }.sorted ()
+         val done = (st.readText (DONE) ?: "").lines ()
+                       .map { it.trim () }.filter { it.isNotEmpty () }
+                       .toSet ()
+         var left = got.filter { it !in done }
+         if (left.isEmpty () && got.isNotEmpty ()) {
+            st.writeText (DONE, "")
+            left = got
+         }
          runOnUiThread {
-            all = got
+            all = left
+            if (all.isEmpty ())
+               showMsg ("no jpg/mp4 files in Movies/viewz")
+            else
+               msg.visibility = View.GONE
             reOrder ()
-            show ()
          }
       }.start ()
    }
@@ -204,6 +257,36 @@ class MainActivity : AppCompatActivity ()
    private fun reOrder ()
    {  list = if (cbShuf.isChecked)  all.shuffled ()  else  all
       pos  = 0
+      adapter.clear ()
+      adapter.addAll (list)
+      lst.setSelection (0)
+   }
+
+   private fun startPlay ()
+   {  if (list.isEmpty ())  return
+      playing = true
+      back.isEnabled = true
+      loList.visibility = View.GONE
+      viewer.visibility = View.VISIBLE
+      bars (false)
+      show ()
+   }
+
+   private fun stopPlay ()
+   // back to the list, sitting on the current row
+   {  gen++
+      playing = false
+      back.isEnabled = false
+      handler.removeCallbacks (picDone)
+      picReady = false
+      dropPlayer ()
+      img.setImageDrawable (null)
+      vid.visibility = View.GONE
+      viewer.visibility = View.GONE
+      loList.visibility = View.VISIBLE
+      bars (true)
+      adapter.notifyDataSetChanged ()
+      lst.setSelection (maxOf (0, pos - 2))
    }
 
    private fun step (d: Int)
@@ -212,24 +295,44 @@ class MainActivity : AppCompatActivity ()
       show ()
    }
 
+   private fun jump (d: Int)
+   // right/left tap: a video moves a sec (off either end = next/prev file),
+   // a jpg just goes to the next/prev file
+   {  val mp = player
+      if (mp == null || ! prepared)  { step (d);  return }
+      val to = mp.currentPosition + d * JUMP_MS
+      if (to < 0 || to >= mp.duration)  step (d)
+      else  mp.seekTo (to.toLong (), MediaPlayer.SEEK_CLOSEST)
+   }
+
+   private fun finished ()
+   // the jpg sat its full sec or the video hit its end - it's done
+   {  if (list.isEmpty ())  return
+      val rel = list [pos]
+      val st  = store
+      if (doneNow.add (rel) && st != null) {
+         if (doneNow.containsAll (list)) {
+         // whole round done - next start begins a new one
+            doneNow.clear ()
+            Thread { st.writeText (DONE, "") }.start ()
+         }
+         else  Thread { st.writeText (DONE, "$rel\n", true) }.start ()
+      }
+      step (1)
+   }
+
    private fun dropPlayer ()
    {  player?.release ()
-      player = null
+      player   = null
+      prepared = false
    }
 
    private fun show ()
    // put up list [pos] - whatever was up before goes away
    {  gen++
-      handler.removeCallbacks (nextRun)
+      handler.removeCallbacks (picDone)
       picReady = false
       dropPlayer ()
-      if (list.isEmpty ()) {
-         img.setImageDrawable (null)
-         vid.visibility = View.GONE
-         showMsg ("no jpg/mp4 files in Movies/viewz")
-         return
-      }
-      msg.visibility = View.GONE
       val rel = list [pos]
       val u   = store?.uri (rel)
       if (u == null)  { skip (gen);  return }
@@ -275,8 +378,8 @@ class MainActivity : AppCompatActivity ()
    }
 
    private fun startTimer ()
-   {  handler.removeCallbacks (nextRun)
-      handler.postDelayed (nextRun, sec () * 1000L)
+   {  handler.removeCallbacks (picDone)
+      handler.postDelayed (picDone, sec () * 1000L)
    }
 
    private fun showVid (u: Uri)
@@ -294,10 +397,11 @@ class MainActivity : AppCompatActivity ()
          }
          mp.setOnPreparedListener {
             if (g != gen)  return@setOnPreparedListener
+            prepared = true
             img.setImageDrawable (null)
             if (! paused)  it.start ()
          }
-         mp.setOnCompletionListener { if (g == gen)  step (1) }
+         mp.setOnCompletionListener { if (g == gen)  finished () }
          mp.setOnErrorListener { _, what, extra ->
             Log.w ("viewz", "vid $u: $what $extra")
             dropPlayer ()

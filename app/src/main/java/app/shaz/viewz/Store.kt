@@ -1,6 +1,6 @@
 // Store.kt - our Movies/viewz folder thru the storage access framework
-// (a folder the user picked once) instead of all-files access.  files are
-// named by their path relative to the folder
+// (a folder the user picked once, read+write for done.txt) instead of
+// all-files access.  files are named by their path relative to the folder
 
 package app.shaz.viewz
 
@@ -13,12 +13,13 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.util.Log
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 class Store (ctx: Context, val tree: Uri)
 {  private val cr     = ctx.contentResolver
    private val rootId = DocumentsContract.getTreeDocumentId (tree)
 // relative path -> document uri, files only
-   private val docs   = HashMap<String, Uri> ()
+   private val docs   = ConcurrentHashMap<String, Uri> ()
 
    companion object {
       const val PREF = "tree"
@@ -33,7 +34,8 @@ class Store (ctx: Context, val tree: Uri)
                     .getString (PREF, null) ?: return null
          val u = Uri.parse (s)
          val ok = ctx.contentResolver.persistedUriPermissions.any {
-                     it.uri == u && it.isReadPermission }
+                     it.uri == u && it.isReadPermission &&
+                     it.isWritePermission }
          return if (ok)  Store (ctx, u)  else  null
       }
 
@@ -53,7 +55,8 @@ class Store (ctx: Context, val tree: Uri)
       fun keep (ctx: Context, u: Uri)
       // hang onto a freshly picked folder for good
       {  ctx.contentResolver.takePersistableUriPermission (u,
-            Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
          ctx.getSharedPreferences ("prf", Context.MODE_PRIVATE).edit ()
             .putString (PREF, u.toString ()).apply ()
       }
@@ -92,4 +95,37 @@ class Store (ctx: Context, val tree: Uri)
    }
 
    fun uri (rel: String): Uri?  { return docs [rel] }
+
+// small text files sittin in the folder itself (done.txt)
+
+   fun readText (name: String): String?
+   {  val u = docs [name] ?: return null
+      return try {
+         cr.openInputStream (u)?.use {
+            it.readBytes ().toString (Charsets.UTF_8) }
+      }
+      catch (e: Exception) { null }
+   }
+
+   fun writeText (name: String, text: String, append: Boolean = false)
+   {  val u = docs [name] ?: create (name) ?: return
+      try {
+         cr.openOutputStream (u, if (append)  "wa"  else  "wt")?.use {
+            it.write (text.toByteArray ())
+         }
+      }
+      catch (e: Exception) { Log.w ("viewz", "write $name: $e") }
+   }
+
+   private fun create (name: String): Uri?
+   // octet-stream so the provider doesn't go tackin on its own extension
+   {  val dir = DocumentsContract.buildDocumentUriUsingTree (tree, rootId)
+      val u = try {
+         DocumentsContract.createDocument (cr, dir,
+                                           "application/octet-stream", name)
+      }
+      catch (e: Exception) { null } ?: return null
+      docs [name] = u
+      return u
+   }
 }

@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
    android:layout_width="match_parent"
    android:layout_height="match_parent"
-   android:background="#FF000000"
+   android:background="#FF000000">
+
+<LinearLayout
+   android:id="@+id/lo_list"
+   android:layout_width="match_parent"
+   android:layout_height="match_parent"
+   android:fitsSystemWindows="true"
    android:orientation="vertical">
 
    <LinearLayout
@@ -36,12 +42,27 @@
          android:text="sec" />
    </LinearLayout>
 
+   <ListView
+      android:id="@+id/lst"
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1" />
+
+   <TextView
+      android:id="@+id/msg"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:gravity="center"
+      android:padding="16dp"
+      android:visibility="gone" />
+</LinearLayout>
+
    <FrameLayout
       android:id="@+id/viewer"
       android:layout_width="match_parent"
-      android:layout_height="0dp"
-      android:layout_weight="1"
-      android:background="#FF000000">
+      android:layout_height="match_parent"
+      android:background="#FF000000"
+      android:visibility="gone">
 
       <ImageView
          android:id="@+id/img"
@@ -56,14 +77,5 @@
          android:layout_height="match_parent"
          android:layout_gravity="center"
          android:visibility="gone" />
-
-      <TextView
-         android:id="@+id/msg"
-         android:layout_width="wrap_content"
-         android:layout_height="wrap_content"
-         android:layout_gravity="center"
-         android:padding="16dp"
-         android:textColor="#FFFFFFFF"
-         android:visibility="gone" />
    </FrameLayout>
-</LinearLayout>
+</FrameLayout>
