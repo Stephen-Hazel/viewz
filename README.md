@@ -15,3 +15,5 @@ On first run, pick the `Movies/viewz` folder in the picker.
 
 Download `viewz.apk` from the [latest release](../../releases/tag/latest)
 and open it on your phone.
+
+https://github.com/Stephen-Hazel/viewz/releases/tag/latest
